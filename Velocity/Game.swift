@@ -415,7 +415,11 @@ public final class Game {
     public static func dailySeed(date: Date = Date()) -> UInt64 {
         let cal = Calendar(identifier: .gregorian)
         let c = cal.dateComponents([.year, .month, .day], from: date)
-        let v = UInt64((c.year ?? 2026) * 10000 + (c.month ?? 1) * 100 + (c.day ?? 1))
+        let year: Int = c.year ?? 2026
+        let month: Int = c.month ?? 1
+        let day: Int = c.day ?? 1
+        let stamp: Int = year * 10000 + month * 100 + day
+        let v: UInt64 = UInt64(stamp)
         return hash64(v ^ UInt64(0xDA117))
     }
 }
