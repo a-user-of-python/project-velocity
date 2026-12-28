@@ -53,3 +53,16 @@ through the real mapping path for simulator verification.
 
 Host tests and CI prove logic and compilation only. Frame rate, thermals,
 controller feel, and visual quality are device verdicts, not claims.
+
+
+## v0.2
+- Input: latched UI edge events (display-rate poll -> UI drain), sticky
+  controller selection, menu hold-repeat, Options pauses.
+- UI flow: title -> fade -> flying -> pause (focus nav) -> resume/quit;
+  round-end focus nav; B backs out of submenus.
+- Terrain: world-space material coordinates (v0.1.1 sampled
+  camera-relative space, gluing detail to the camera), CC0 ambientCG
+  Grass001/Rock030 packed maps (albedo+height, normal+roughness),
+  triplanar two-scale sampling, height-blended rock, parallax detail
+  at close range, GGX specular by roughness. See
+  Velocity/Textures/LICENSE.txt.

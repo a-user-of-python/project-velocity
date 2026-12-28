@@ -340,5 +340,26 @@ do {
     }
 }
 
+// MARK: input latching (v0.2 regression: dropped menu edges)
+do {
+    var events = InputEvents()
+    var frame = InputState(); frame.confirmPressed = true
+    events.latch(frame)
+    for _ in 0..<4 { events.latch(InputState()) } // later frames overwrite
+    check(events.confirm, "latched confirm survives later frames")
+    let drained = events.drain()
+    check(drained.confirm && events.isEmpty, "drain consumes once")
+    var rep = MenuRepeater()
+    check(rep.step(held: true, dt: 1.0/30), "repeater first step immediate")
+    check(!rep.step(held: true, dt: 1.0/30), "repeater waits")
+    var repeats = 0
+    for _ in 0..<30 { if rep.step(held: true, dt: 1.0/30) { repeats += 1 } }
+    check(repeats >= 2, "repeater repeats while held")
+    check(rep.step(held: false, dt: 1.0/30) == false, "repeater release")
+    var raw = RawPad(); raw.options = true
+    let mapped = ControlMapping.mapPad(raw, previous: RawPad(),
+                                       settings: ControlSettings())
+    check(mapped.pausePressed, "options button pauses")
+}
 print("Velocity host tests: \(checks) checks, \(failures) failures")
 if failures > 0 { exit(1) }

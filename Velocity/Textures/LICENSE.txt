@@ -1,0 +1,5 @@
+Terrain textures: Grass001 and Rock030 from ambientCG (ambientcg.com),
+released under CC0 1.0 Universal (public domain dedication).
+Downloaded 2026-12-28 as 1K JPG packs; resized to 512px and packed:
+albedo RGB + displacement height in alpha; normal (OpenGL) RGB +
+roughness in alpha. No attribution required; recorded here anyway.

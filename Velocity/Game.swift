@@ -3,6 +3,9 @@
 // Rendering lives in Graphics.swift; menus/HUD in ContentView.swift.
 import Foundation
 import simd
+#if canImport(Combine)
+import Combine
+#endif
 
 public enum GamePhase {
     case menu        // attract flyover behind title
@@ -69,8 +72,13 @@ public struct RoundSummary {
     public init() {}
 }
 
+#if canImport(Combine)
+public final class Game: ObservableObject {
+    @Published public var phase: GamePhase = .menu
+#else
 public final class Game {
     public var phase: GamePhase = .menu
+#endif
     public var settings = GameSettings()
     public var profile = PlayerProfile()
     public var flight = FlightState()
@@ -196,6 +204,8 @@ public final class Game {
         audio.impact()
     }
 
+    public func resume() { if phase == .paused { phase = .flying } }
+    public func pause() { if phase == .flying { phase = .paused } }
     public func quitToMenu() {
         phase = .menu
         resetAttract()

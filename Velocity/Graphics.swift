@@ -16,6 +16,7 @@ struct Uniforms {
     var params: SIMD4<Float>
     var paletteA: SIMD4<Float>
     var paletteB: SIMD4<Float>
+    var worldOrigin: SIMD4<Float> // xy camera world xz (material space)
 }
 struct JetUniforms {
     var model: float4x4
@@ -86,6 +87,9 @@ public final class Renderer: NSObject, MTKViewDelegate {
     public private(set) var padName: String? = nil
     public private(set) var padActive: Bool = false
     public private(set) var lastInput = InputState()
+    public var uiEvents = InputEvents()
+    private var grassAlbedo: MTLTexture?; private var grassNormal: MTLTexture?
+    private var rockAlbedo: MTLTexture?; private var rockNormal: MTLTexture?
 
     private var lastFrameTime: CFTimeInterval = 0
     private var cameraPos: Vec3 = Vec3(0, 340, 60)
@@ -112,6 +116,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         queue = q
         super.init()
         buildPipelines()
+        loadTextures()
         buildTreeMesh()
         rebuildJetMeshes()
     }
@@ -227,6 +232,26 @@ public final class Renderer: NSObject, MTKViewDelegate {
         depthNoWrite = device.makeDepthStencilState(descriptor: ds)
     }
 
+    /// CC0 textures (ambientCG Grass001 / Rock030, see
+    /// Velocity/Textures/LICENSE.txt). Albedo alpha = height,
+    /// normal alpha = roughness. Missing files degrade to procedural.
+    private func loadTextures() {
+        let loader = MTKTextureLoader(device: device)
+        func tex(_ name: String, srgb: Bool) -> MTLTexture? {
+            guard let url = Bundle.main.url(forResource: name,
+                                            withExtension: "png") else {
+                NSLog("Velocity texture missing: \(name)"); return nil
+            }
+            return try? loader.newTexture(
+                URL: url, options: [.SRGB: srgb,
+                                    .generateMipmaps: true,
+                                    .textureUsage: MTLTextureUsage.shaderRead.rawValue])
+        }
+        grassAlbedo = tex("grass-albedo", srgb: true)
+        grassNormal = tex("grass-normal", srgb: false)
+        rockAlbedo = tex("rock-albedo", srgb: true)
+        rockNormal = tex("rock-normal", srgb: false)
+    }
     private func makeBuffer<T>(_ array: [T]) -> MTLBuffer? {
         if array.isEmpty { return nil }
         return array.withUnsafeBytes { raw in
@@ -359,6 +384,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         touch.state.backPressed = false
 
         lastInput = input
+        uiEvents.latch(input)
         game.update(dt: dt, input: input)
         if game.profile.selectedPaint != lastPaint { rebuildJetMeshes() }
 
@@ -719,7 +745,9 @@ public final class Renderer: NSObject, MTKViewDelegate {
             params: SIMD4<Float>(Float(theme.snowline), Float(theme.rawValue),
                                  Float(theme.waterLevel), 1.12),
             paletteA: paletteA(theme),
-            paletteB: paletteB(theme))
+            paletteB: paletteB(theme),
+            worldOrigin: SIMD4<Float>(Float(cam.position.x),
+                                      Float(cam.position.z), 0, 0))
 
         // Sky.
         if let sky = skyPipeline {
@@ -745,6 +773,10 @@ public final class Renderer: NSObject, MTKViewDelegate {
                                index: 1)
             enc.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride,
                                  index: 1)
+            if let t = grassAlbedo { enc.setFragmentTexture(t, index: 0) }
+            if let t = grassNormal { enc.setFragmentTexture(t, index: 1) }
+            if let t = rockAlbedo { enc.setFragmentTexture(t, index: 2) }
+            if let t = rockNormal { enc.setFragmentTexture(t, index: 3) }
             let sorted = chunks.values.sorted { a, b in
                 if a.far != b.far { return a.far }
                 return hypot(a.originX - cam.position.x, a.originZ - cam.position.z) >

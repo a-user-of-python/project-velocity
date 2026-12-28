@@ -36,13 +36,18 @@ enum Screen {
 }
 
 struct ContentView: View {
-    @State private var game = Game()
+    @StateObject private var game = Game()
     @State private var touch = TouchInput()
     @State private var holder = RendererHolder()
     @State private var screen: Screen = .title
     @State private var tick: Int = 0
     @State private var seedText: String = ""
     @State private var menuFocus: Int = 0
+    @State private var pauseFocus: Int = 0
+    @State private var endFocus: Int = 0
+    @State private var fade: Double = 0
+    @State private var upRep = MenuRepeater()
+    @State private var downRep = MenuRepeater()
     @State private var practiceHostiles: Bool = true
     @State private var stickOffset: CGSize = .zero
 
@@ -69,6 +74,8 @@ struct ContentView: View {
                 }
                 .allowsHitTesting(false)
             }
+            Color.black.opacity(fade).ignoresSafeArea()
+                .allowsHitTesting(false)
             switch game.phase {
             case .menu:
                 menuLayer
@@ -89,25 +96,81 @@ struct ContentView: View {
     }
 
     // MARK: controller menu navigation
+    /// UI flow (player-expected): title --Fly--> fade --> flying
+    /// --Menu/Esc--> pause (Resume/Restart/Settings/Quit, focus nav)
+    /// --Resume--> flying; --Quit--> title. Round end: Fly again /
+    /// New seed / Menu. B backs out of every submenu. All pad edges
+    /// arrive latched from the renderer, so none are dropped between
+    /// display-rate polling and this 30 Hz UI tick.
     private func handleMenuPad() {
         guard let renderer = holder.renderer else { return }
-        let input = renderer.lastInput
-        if game.phase == .menu && screen == .title {
-            if input.menuDown { menuFocus = min(5, menuFocus + 1) }
-            if input.menuUp { menuFocus = max(0, menuFocus - 1) }
-            if input.confirmPressed { activateTitleItem(menuFocus) }
-        } else if game.phase == .paused {
-            if input.confirmPressed || input.pausePressed {
-                game.phase = .flying
+        let e = renderer.uiEvents.drain()
+        let held = renderer.lastInput
+        let up = e.up || upRep.step(held: held.menuUp ||
+            held.pitch < -0.6, dt: 1.0 / 30)
+        let down = e.down || downRep.step(held: held.menuDown ||
+            held.pitch > 0.6, dt: 1.0 / 30)
+        switch game.phase {
+        case .menu:
+            if screen == .title || screen == .seedEntry {
+                if down { menuFocus = min(5, menuFocus + 1) }
+                if up { menuFocus = max(0, menuFocus - 1) }
+                if e.confirm {
+                    if screen == .seedEntry { startPractice() }
+                    else { activateTitleItem(menuFocus) }
+                }
+                if e.back && screen == .seedEntry { screen = .title }
+            } else if e.back || e.confirm {
+                screen = .title
             }
-            if input.backPressed { game.quitToMenu(); screen = .title }
-        } else if game.phase == .roundEnd {
-            if input.confirmPressed {
+        case .flying:
+            break // pause/camera/flare handled in sim from same input
+        case .paused:
+            if down { pauseFocus = min(3, pauseFocus + 1) }
+            if up { pauseFocus = max(0, pauseFocus - 1) }
+            if e.pause || e.back { resumeFlight() }
+            else if e.confirm { activatePauseItem(pauseFocus) }
+        case .roundEnd:
+            if down { endFocus = min(2, endFocus + 1) }
+            if up { endFocus = max(0, endFocus - 1) }
+            if e.confirm { activateEndItem(endFocus) }
+            if e.back { quitToTitle() }
+        }
+    }
+    private func transition(_ action: @escaping () -> Void) {
+        withAnimation(.easeIn(duration: 0.18)) { fade = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+            action()
+            withAnimation(.easeOut(duration: 0.30)) { fade = 0 }
+        }
+    }
+    private func resumeFlight() { pauseFocus = 0; game.resume() }
+    private func quitToTitle() {
+        transition { game.quitToMenu(); screen = .title; menuFocus = 0 }
+    }
+    private func activatePauseItem(_ index: Int) {
+        switch index {
+        case 0: resumeFlight()
+        case 1:
+            transition {
                 game.startRound(seed: game.seed,
                                 theme: game.terrainParams.theme,
                                 practice: game.practice)
             }
-            if input.backPressed { game.quitToMenu(); screen = .title }
+        case 2: game.endRound(cause: "Pilot exit")
+        default: quitToTitle()
+        }
+    }
+    private func activateEndItem(_ index: Int) {
+        switch index {
+        case 0:
+            transition {
+                game.startRound(seed: game.seed,
+                                theme: game.terrainParams.theme,
+                                practice: game.practice)
+            }
+        case 1: transition { startRanked() }
+        default: quitToTitle()
         }
     }
     private func activateTitleItem(_ index: Int) {
@@ -125,16 +188,24 @@ struct ContentView: View {
     }
     private func startRanked() {
         let seed = UInt64.random(in: 1...UInt64.max)
-        game.startRound(seed: seed, theme: selectedTheme(), practice: false)
+        transition {
+            game.startRound(seed: seed, theme: selectedTheme(),
+                            practice: false)
+        }
     }
     private func startDaily() {
-        game.startRound(seed: Game.dailySeed(), theme: selectedTheme(),
-                        practice: false)
+        transition {
+            game.startRound(seed: Game.dailySeed(), theme: selectedTheme(),
+                            practice: false)
+        }
     }
     private func startPractice() {
         let seed = UInt64(seedText) ?? UInt64.random(in: 1...999999)
-        game.startRound(seed: seed, theme: selectedTheme(), practice: true,
-                        hostilesEnabled: practiceHostiles)
+        transition {
+            game.startRound(seed: seed, theme: selectedTheme(),
+                            practice: true,
+                            hostilesEnabled: practiceHostiles)
+        }
     }
 
     // MARK: menu
@@ -753,20 +824,14 @@ struct ContentView: View {
             HStack(spacing: 26) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Paused").font(.title.bold()).foregroundColor(.white)
-                    Button("Resume") { game.phase = .flying }
+                    ForEach(0..<4, id: \.self) { i in
+                        Button(["Resume", "Restart round", "End round",
+                                "Quit to menu"][i]) {
+                            pauseFocus = i; activatePauseItem(i)
+                        }
                         .buttonStyle(.borderedProminent)
-                    Button("Restart round") {
-                        game.startRound(seed: game.seed,
-                                        theme: game.terrainParams.theme,
-                                        practice: game.practice)
+                        .tint(pauseFocus == i ? .orange : .gray)
                     }
-                    .buttonStyle(.bordered)
-                    Button("End round") { game.endRound(cause: "Pilot exit") }
-                        .buttonStyle(.bordered)
-                    Button("Quit to menu") {
-                        game.quitToMenu(); screen = .title
-                    }
-                    .buttonStyle(.bordered)
                     Divider().frame(width: 220)
                     Text("Debug: test damage").font(.caption).foregroundColor(.white)
                     HStack {
@@ -845,18 +910,13 @@ struct ContentView: View {
                 }
                 .frame(width: 320)
                 HStack(spacing: 12) {
-                    Button("Fly again") {
-                        game.startRound(seed: game.seed,
-                                        theme: game.terrainParams.theme,
-                                        practice: game.practice)
+                    ForEach(0..<3, id: \.self) { i in
+                        Button(["Fly again", "New seed", "Menu"][i]) {
+                            endFocus = i; activateEndItem(i)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(endFocus == i ? .orange : .gray)
                     }
-                    .buttonStyle(.borderedProminent)
-                    Button("New seed") { startRanked() }
-                        .buttonStyle(.bordered)
-                    Button("Menu") {
-                        game.quitToMenu(); screen = .title
-                    }
-                    .buttonStyle(.bordered)
                 }
             }
             .padding(26)

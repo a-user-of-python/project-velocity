@@ -19,6 +19,7 @@ public enum Shaders {
         float4 params;     // x snowline, y theme, z waterLevel, w exposure
         float4 paletteA;   // valley/grass rgb, w forest amount
         float4 paletteB;   // rock rgb, w saturation
+        float4 worldOrigin; // xy camera world xz; material space = rel+origin
     };
 
     static float hash12(float2 p) {
@@ -138,86 +139,127 @@ public enum Shaders {
         o.bake = in.bake;
         return o;
     }
+    // Triplanar sample of packed CC0 maps. World-space UVs (never
+    // camera-relative: that glued detail to the camera in v0.1.1).
+    static float4 triSample(texture2d<float> tex, float3 wp, float3 blend,
+                            float scale) {
+        constexpr sampler smp(filter::linear, mip_filter::linear,
+                              address::repeat);
+        float4 x = tex.sample(smp, wp.zy * scale);
+        float4 y = tex.sample(smp, wp.xz * scale);
+        float4 z = tex.sample(smp, wp.xy * scale);
+        return x * blend.x + y * blend.y + z * blend.z;
+    }
     fragment float4 terrainFragment(TerrainOut in [[stage_in]],
-                                    constant Uniforms& u [[buffer(1)]]) {
+                                    constant Uniforms& u [[buffer(1)]],
+                                    texture2d<float> grassAlb [[texture(0)]],
+                                    texture2d<float> grassNrm [[texture(1)]],
+                                    texture2d<float> rockAlb [[texture(2)]],
+                                    texture2d<float> rockNrm [[texture(3)]]) {
         float3 n = normalize(in.normal);
-        float3 wp = in.world;
-        float height = wp.y;
+        float3 rel = in.world;                       // camera-relative
+        float3 wp = rel + float3(u.worldOrigin.x, 0.0, u.worldOrigin.y);
+        float height = rel.y;
         float slope = 1.0 - n.y;
         float theme = u.params.y;
         float snowline = u.params.x;
+        float3 viewDir = normalize(u.camPos.xyz - rel);
+        float dist = length(u.camPos.xyz - rel);
 
-        // Procedural detail: triplanar-ish noise blend.
-        float3 blend = abs(n);
-        blend = blend / max(blend.x + blend.y + blend.z, 0.001);
-        float detail = fbm(wp.xz * 0.045, 4) * blend.y +
-                       fbm(wp.xy * 0.045, 4) * blend.z +
-                       fbm(wp.zy * 0.045, 4) * blend.x;
-        float fine = vnoise(wp.xz * 0.55) * blend.y +
-                     vnoise(wp.xy * 0.55) * blend.z +
-                     vnoise(wp.zy * 0.55) * blend.x;
+        float3 blend = pow(abs(n), float3(4.0));
+        blend /= max(blend.x + blend.y + blend.z, 0.001);
+
+        // Two scales break tiling: near detail + far macro variation.
+        float detail = fbm(wp.xz * 0.045, 4);
         float moisture = fbm(wp.xz * 0.0009 + 31.0, 3);
+        float macro = fbm(wp.xz * 0.004, 3);
 
-        // Bump the normal with detail gradient (cheap, world xz).
-        float e = 1.6;
-        float hx = fbm((wp.xz + float2(e, 0)) * 0.045, 3) - detail;
-        float hz = fbm((wp.xz + float2(0, e)) * 0.045, 3) - detail;
-        float3 bn = normalize(n + float3(-hx, 0, -hz) * (0.55 + slope * 1.4));
+        float rockMask = smoothstep(0.24, 0.52, slope + (detail - 0.5) * 0.22);
+        float snowMask = smoothstep(snowline - 90.0, snowline + 130.0,
+                                    height + (detail - 0.5) * 240.0) *
+            smoothstep(0.78, 0.42, slope);
+        if (theme > 2.5) { snowMask = 0.0; }
 
-        // --- albedo layers ---
-        float3 grass = u.paletteA.rgb * (0.75 + 0.6 * detail);
-        float3 meadow = grass * float3(1.12, 1.05, 0.72);
-        float3 forest = float3(0.055, 0.13, 0.055) * (0.7 + 0.8 * fine);
-        float3 rock = u.paletteB.rgb * (0.62 + 0.75 * detail);
-        // Rock strata bands.
-        float strata = sin(height * 0.11 + detail * 9.0) * 0.5 + 0.5;
-        rock *= 0.82 + 0.36 * strata;
-        float3 scree = float3(0.42, 0.39, 0.35) * (0.7 + 0.6 * fine);
-        float3 snow = float3(0.93, 0.95, 1.0) * (0.92 + 0.14 * fine);
+        // Parallax: offset sample point along view by packed height,
+        // close range only (fades out by 260 m, no swimming at range).
+        float parAmt = (1.0 - smoothstep(60.0, 260.0, dist)) * 1.4;
+        float3 pwp = wp;
+        if (parAmt > 0.01) {
+            float h0 = mix(triSample(grassAlb, wp, blend, 0.055).a,
+                           triSample(rockAlb, wp, blend, 0.045).a, rockMask);
+            float3 vTan = viewDir - n * dot(viewDir, n);
+            pwp = wp - vTan * (h0 - 0.5) * parAmt;
+        }
+        float4 gA = triSample(grassAlb, pwp, blend, 0.055);
+        float4 gA2 = triSample(grassAlb, pwp, blend, 0.0075);
+        float4 rA = triSample(rockAlb, pwp, blend, 0.045);
+        float4 rA2 = triSample(rockAlb, pwp, blend, 0.006);
+        float4 gN = triSample(grassNrm, pwp, blend, 0.055);
+        float4 rN = triSample(rockNrm, pwp, blend, 0.045);
 
-        float3 albedo = mix(grass, meadow, smoothstep(0.45, 0.75, moisture));
+        float3 grass = mix(gA.rgb, gA2.rgb, 0.45) *
+            mix(u.paletteA.rgb, float3(1.0), 0.55) * 2.1;
+        grass = mix(grass, grass * float3(1.12, 1.05, 0.72),
+                    smoothstep(0.45, 0.75, moisture));
+        float3 forest = float3(0.045, 0.115, 0.045) * (0.65 + 0.9 * gA.a);
         float forestMask = smoothstep(0.38, 0.62, moisture + (detail - 0.5) * 0.5) *
             smoothstep(0.62, 0.30, slope) *
             smoothstep(snowline - 60.0, snowline - 320.0, height) *
             u.paletteA.w;
-        // Forest speckle reads as canopy at distance.
-        float canopy = step(0.42, fine) * 0.5 + 0.5;
-        albedo = mix(albedo, forest * canopy, clamp(forestMask, 0.0, 1.0));
-        float rockMask = smoothstep(0.28, 0.55, slope + (detail - 0.5) * 0.22);
-        albedo = mix(albedo, rock, rockMask);
+        float3 rock = mix(rA.rgb, rA2.rgb, 0.4) *
+            mix(u.paletteB.rgb, float3(1.0), 0.5) * 1.9;
+        float strata = sin(height * 0.11 + detail * 9.0) * 0.5 + 0.5;
+        rock *= 0.86 + 0.28 * strata;
+        float3 scree = float3(0.40, 0.37, 0.33) * (0.6 + 0.8 * rA.a);
+        float3 snow = float3(0.93, 0.95, 1.0) * (0.90 + 0.16 * gA.a);
+
+        float3 albedo = grass * (0.82 + 0.36 * macro);
+        albedo = mix(albedo, forest, clamp(forestMask, 0.0, 1.0));
+        // Height-blended rock: rock wins where its height is higher,
+        // so transitions follow surface relief, not a smooth lerp.
+        float hb = clamp((rockMask - 0.5) * 3.0 + (rA.a - gA.a) * 1.2 + 0.5,
+                         0.0, 1.0);
+        albedo = mix(albedo, rock, hb);
         float screeMask = smoothstep(0.18, 0.34, slope) *
             (1.0 - smoothstep(0.5, 0.75, slope)) *
             smoothstep(180.0, 420.0, height);
-        albedo = mix(albedo, scree, screeMask * 0.7);
-        float snowMask = smoothstep(snowline - 90.0, snowline + 130.0,
-                                    height + (detail - 0.5) * 240.0) *
-            smoothstep(0.78, 0.42, slope);
-        if (theme > 2.5) { snowMask = 0.0; } // arid
+        albedo = mix(albedo, scree, screeMask * 0.55);
         albedo = mix(albedo, snow, clamp(snowMask, 0.0, 1.0));
-        // Shoreline wet band.
         float wet = smoothstep(6.0, 0.5, abs(height - u.params.z));
         albedo *= 1.0 - wet * 0.38;
 
-        // --- lighting ---
-        float3 sunDir = normalize(u.sunDir.xyz);
-        float ndl = dot(bn, sunDir);
-        float wrap = clamp((ndl + 0.35) / 1.35, 0.0, 1.0);
-        float sunVis = in.bake.x;
-        float ao = in.bake.y;
-        float3 col = albedo * (hemisphere(bn) * 0.85 * ao +
-                     u.sunColor.rgb * u.sunColor.w * wrap * sunVis);
-        // Specular: wet rock + snow sparkle.
-        float3 viewDir = normalize(u.camPos.xyz - wp);
-        float3 hv = normalize(sunDir + viewDir);
-        float spec = pow(max(dot(bn, hv), 0.0), 70.0);
-        float specMask = wet * 0.8 + snowMask * step(0.93, fine) * 1.4 +
-                         rockMask * 0.12;
-        col += u.sunColor.rgb * spec * specMask * sunVis;
-        // Sky fresnel sheen on snow/ice.
-        float fres = pow(1.0 - max(dot(bn, viewDir), 0.0), 5.0);
-        col += float3(0.35, 0.45, 0.62) * fres * (snowMask * 0.35 + wet * 0.3);
+        // Normal detail from packed normal maps (triplanar tangentless:
+        // perturb by world-projected xy, scaled by slope).
+        float2 nxy = mix(gN.xy, rN.xy, hb) * 2.0 - 1.0;
+        float rough = mix(gN.a, rN.a, hb);
+        rough = mix(rough, 0.35, wet);
+        rough = mix(rough, 0.55, snowMask);
+        float3 bn = normalize(n + float3(nxy.x, 0.0, nxy.y) *
+                              (0.35 + slope * 0.75) *
+                              (1.0 - smoothstep(300.0, 1400.0, dist) * 0.7));
 
-        col = applyFog(col, wp, u.camPos.xyz, u);
+        // Lighting: sun (baked visibility) + hemisphere sky/ground +
+        // GGX-ish specular by roughness. No wrap term: real terminator.
+        float3 sunDir = normalize(u.sunDir.xyz);
+        float ndl = max(dot(bn, sunDir), 0.0);
+        float sunVis = in.bake.x;
+        float ao = in.bake.y * mix(0.75, 1.0, gA.a);
+        float3 col = albedo * (hemisphere(bn) * 0.80 * ao +
+                     u.sunColor.rgb * u.sunColor.w * ndl * sunVis);
+        float3 hv = normalize(sunDir + viewDir);
+        float ndh = max(dot(bn, hv), 0.0);
+        float alpha = max(rough * rough, 0.02);
+        float ggx = (alpha * alpha) /
+            max(3.14159 * pow(ndh * ndh * (alpha * alpha - 1.0) + 1.0, 2.0),
+                0.0001);
+        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(bn, viewDir), 0.0), 5.0);
+        col += u.sunColor.rgb * ggx * fres * ndl * sunVis *
+               (wet * 0.9 + snowMask * 0.25 + 0.06);
+        col += float3(0.35, 0.45, 0.62) *
+               pow(1.0 - max(dot(bn, viewDir), 0.0), 5.0) *
+               (snowMask * 0.30 + wet * 0.25);
+
+        col = applyFog(col, rel, u.camPos.xyz, u);
         return float4(finish(col, u.params.w), 1.0);
     }
 
@@ -244,7 +286,7 @@ public enum Shaders {
     fragment float4 waterFragment(WaterOut in [[stage_in]],
                                   constant Uniforms& u [[buffer(1)]]) {
         float t = u.camPos.w;
-        float2 p = in.world.xz;
+        float2 p = in.world.xz + u.worldOrigin.xy;
         float n1 = fbm(p * 0.055 + float2(t * 0.55, t * 0.32), 4);
         float n2 = fbm(p * 0.16 - float2(t * 0.4, t * 0.7), 3);
         float3 n = normalize(float3((n1 - 0.5) * 0.55, 1.0, (n2 - 0.5) * 0.55));

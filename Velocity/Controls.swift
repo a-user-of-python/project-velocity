@@ -89,7 +89,7 @@ public enum ControlMapping {
         s.brake = raw.lt > 0.85 && raw.rt < 0.1
         s.flarePressed = raw.x && !previous.x
         s.cameraPressed = raw.y && !previous.y
-        s.pausePressed = raw.menu && !previous.menu
+        s.pausePressed = (raw.menu && !previous.menu) || (raw.options && !previous.options)
         s.confirmPressed = raw.a && !previous.a
         s.backPressed = raw.b && !previous.b
         s.menuUp = raw.dpadUp && !previous.dpadUp || ly > 0.6 && previous.leftY <= 0.6
@@ -138,6 +138,7 @@ public enum ControlMapping {
 /// the most recent activity rather than controllers().first.
 public final class PadPoller {
     private var previous = RawPad()
+    private weak var sticky: GCController? = nil
     public private(set) var connectedName: String? = nil
 
     public init() {
@@ -145,6 +146,13 @@ public final class PadPoller {
     }
 
     public func poll(settings: ControlSettings) -> InputState? {
+        // Stick to one controller once chosen: re-picking by activity
+        // score every frame can hop between HID profiles of the same
+        // pad, resetting edge detection and eating button presses.
+        if let s = sticky, s.extendedGamepad != nil,
+           GCController.controllers().contains(s) {
+            return read(s, settings: settings)
+        }
         var best: GCController? = nil
         var bestScore = -1.0
         for c in GCController.controllers() {
@@ -157,11 +165,16 @@ public final class PadPoller {
             let score: Double = lx + ly + trig + btn
             if score > bestScore { bestScore = score; best = c }
         }
-        guard let controller = best, let pad = controller.extendedGamepad else {
-            connectedName = nil
-            previous = RawPad()
+        guard let controller = best else {
+            connectedName = nil; sticky = nil; previous = RawPad()
             return nil
         }
+        sticky = controller
+        return read(controller, settings: settings)
+    }
+    private func read(_ controller: GCController,
+                      settings: ControlSettings) -> InputState? {
+        guard let pad = controller.extendedGamepad else { return nil }
         connectedName = controller.vendorName ?? "Controller"
         var raw = RawPad()
         raw.leftX = Double(pad.leftThumbstick.xAxis.value)
@@ -230,6 +243,43 @@ public enum FakePadScript {
     }
 }
 
+
+/// Latched UI edge events. Render loop polls at display rate; SwiftUI
+/// consumes at its own rate. Without latching, a one-frame edge is
+/// overwritten before the menu ever reads it (the v0.1.1 bug: inputs
+/// "half the time" did nothing, Play appeared not to leave the menu).
+public struct InputEvents {
+    public var confirm = false; public var back = false
+    public var pause = false; public var up = false; public var down = false
+    public var left = false; public var right = false
+    public init() {}
+    public mutating func latch(_ s: InputState) {
+        confirm = confirm || s.confirmPressed; back = back || s.backPressed
+        pause = pause || s.pausePressed; up = up || s.menuUp
+        down = down || s.menuDown; left = left || s.menuLeft
+        right = right || s.menuRight
+    }
+    public mutating func drain() -> InputEvents {
+        let e = self; self = InputEvents(); return e
+    }
+    public var isEmpty: Bool {
+        return !(confirm || back || pause || up || down || left || right)
+    }
+}
+
+/// Menu hold-to-repeat: first step immediate, then repeat after delay.
+public struct MenuRepeater {
+    private var heldFor: Double = 0
+    private var wasHeld = false
+    public init() {}
+    public mutating func step(held: Bool, dt: Double) -> Bool {
+        if !held { heldFor = 0; wasHeld = false; return false }
+        if !wasHeld { wasHeld = true; heldFor = 0; return true }
+        heldFor += dt
+        if heldFor > 0.38 { heldFor = 0.26; return true }
+        return false
+    }
+}
 
 /// Shared touch state written by SwiftUI controls, read by the frame loop.
 public final class TouchInput {
