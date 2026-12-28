@@ -338,12 +338,12 @@ public enum Shaders {
     }
 
     // ---------- TREES (instanced) ----------
+    // One stage_in struct: MSL allows only one [[stage_in]] parameter,
+    // so per-vertex (0-2) and per-instance (3-4) attributes share it.
     struct TreeIn {
         float3 pos [[attribute(0)]];
         float3 normal [[attribute(1)]];
         float shade [[attribute(2)]];
-    };
-    struct TreeInstance {
         float4 posScale [[attribute(3)]]; // xyz world-rel, w scale
         float4 rotShade [[attribute(4)]]; // x rotation, y shade var, z fade
     };
@@ -355,24 +355,23 @@ public enum Shaders {
         float fade;
     };
     vertex TreeOut treeVertex(TreeIn in [[stage_in]],
-                              TreeInstance inst [[stage_in]],
                               constant Uniforms& u [[buffer(1)]],
                               constant float4& chunkOffset [[buffer(2)]]) {
-        float c = cos(inst.rotShade.x);
-        float s = sin(inst.rotShade.x);
-        float3 lp = in.pos * inst.posScale.w;
+        float c = cos(in.rotShade.x);
+        float s = sin(in.rotShade.x);
+        float3 lp = in.pos * in.posScale.w;
         float3 rp = float3(lp.x * c - lp.z * s, lp.y, lp.x * s + lp.z * c);
-        float3 world = inst.posScale.xyz + chunkOffset.xyz + rp;
+        float3 world = in.posScale.xyz + chunkOffset.xyz + rp;
         // Distance fade: shrink far trees into the ground (no pop).
         float dist = length(world.xz - u.camPos.xz);
         float fade = 1.0 - smoothstep(1500.0, 2100.0, dist);
-        world.y = inst.posScale.y + rp.y * fade;
+        world.y = in.posScale.y + rp.y * fade;
         TreeOut o;
         o.world = world;
         o.pos = u.viewProj * float4(world, 1.0);
         float3 ln = in.normal;
         o.normal = normalize(float3(ln.x * c - ln.z * s, ln.y, ln.x * s + ln.z * c));
-        o.shade = in.shade * inst.rotShade.y;
+        o.shade = in.shade * in.rotShade.y;
         o.fade = fade;
         return o;
     }

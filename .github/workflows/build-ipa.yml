@@ -53,9 +53,9 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
           mkdir -p Payload
           cp -R "$APP" Payload/
-          zip -qry "Velocity v0.1.ipa" Payload
-          ls -lh "Velocity v0.1.ipa"
+          zip -qry "Velocity v0.1.1.ipa" Payload
+          ls -lh "Velocity v0.1.1.ipa"
       - uses: actions/upload-artifact@v4
         with:
           name: Velocity-IPA
-          path: "Velocity v0.1.ipa"
+          path: "Velocity v0.1.1.ipa"

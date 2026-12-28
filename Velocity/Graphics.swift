@@ -98,6 +98,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
     public private(set) var frameP95Ms: Double = 0
     private var frameSamples: [Double] = []
     public private(set) var drawCalls: Int = 0
+    public private(set) var shaderError: String? = nil
     public private(set) var chunkCount: Int = 0
     public private(set) var renderScale: Double = 1
 
@@ -122,6 +123,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
             library = try device.makeLibrary(source: Shaders.source, options: nil)
         } catch {
             NSLog("Velocity shader compile failed: \(error)")
+            shaderError = "Shader compile failed: \(error.localizedDescription)"
             return
         }
         func descriptor(vertex: String, fragment: String,
@@ -183,10 +185,10 @@ public final class Renderer: NSObject, MTKViewDelegate {
         attr(treeDesc, 1, .float3, 12, 0)
         attr(treeDesc, 2, .float, 24, 0)
         treeDesc.layouts[0].stride = 28
-        attr(treeDesc, 3, .float4, 0, 1)
-        attr(treeDesc, 4, .float4, 16, 1)
-        treeDesc.layouts[1].stride = 32
-        treeDesc.layouts[1].stepFunction = .perInstance
+        attr(treeDesc, 3, .float4, 0, 3)
+        attr(treeDesc, 4, .float4, 16, 3)
+        treeDesc.layouts[3].stride = 32
+        treeDesc.layouts[3].stepFunction = .perInstance
         // Ribbon: pos3 alpha, stride 16.
         let ribbonDesc = MTLVertexDescriptor()
         attr(ribbonDesc, 0, .float3, 0, 0)
@@ -728,6 +730,9 @@ public final class Renderer: NSObject, MTKViewDelegate {
             var invVP = simd_inverse(proj * viewRotationOnly(cam))
             enc.setVertexBytes(&invVP, length: MemoryLayout<float4x4>.stride,
                                index: 2)
+            enc.setFragmentBytes(&uniforms,
+                                 length: MemoryLayout<Uniforms>.stride,
+                                 index: 1)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             drawCalls += 1
         }
@@ -777,7 +782,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
                     let d = hypot(chunk.originX + 320 - cam.position.x,
                                   chunk.originZ + 320 - cam.position.z)
                     if d > Streaming.treeRadius + 500 { continue }
-                    enc.setVertexBuffer(tb, offset: 0, index: 1)
+                    enc.setVertexBuffer(tb, offset: 0, index: 3)
                     enc.drawIndexedPrimitives(
                         type: .triangle, indexCount: treeIndexCount,
                         indexType: .uint32, indexBuffer: tib,

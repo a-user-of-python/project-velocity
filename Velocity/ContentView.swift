@@ -58,6 +58,17 @@ struct ContentView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
+            if let err = holder.renderer?.shaderError {
+                VStack {
+                    Text(err)
+                        .font(.footnote)
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .background(Color.red.opacity(0.85))
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+            }
             switch game.phase {
             case .menu:
                 menuLayer
