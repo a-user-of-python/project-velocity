@@ -149,11 +149,12 @@ public final class PadPoller {
         var bestScore = -1.0
         for c in GCController.controllers() {
             guard let pad = c.extendedGamepad else { continue }
-            let score = abs(Double(pad.leftThumbstick.xAxis.value)) +
-                        abs(Double(pad.leftThumbstick.yAxis.value)) +
-                        Double(pad.leftTrigger.value) + Double(pad.rightTrigger.value) +
-                        (pad.buttonA.isPressed || pad.buttonB.isPressed ||
-                         pad.buttonX.isPressed || pad.buttonY.isPressed ? 2 : 0)
+            let lx: Double = abs(Double(pad.leftThumbstick.xAxis.value))
+            let ly: Double = abs(Double(pad.leftThumbstick.yAxis.value))
+            let trig: Double = Double(pad.leftTrigger.value) + Double(pad.rightTrigger.value)
+            let btn: Double = (pad.buttonA.isPressed || pad.buttonB.isPressed ||
+                               pad.buttonX.isPressed || pad.buttonY.isPressed) ? 2 : 0
+            let score: Double = lx + ly + trig + btn
             if score > bestScore { bestScore = score; best = c }
         }
         guard let controller = best, let pad = controller.extendedGamepad else {
