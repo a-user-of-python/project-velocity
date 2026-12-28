@@ -1,0 +1,61 @@
+name: Build Velocity IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Velocity/**"
+      - "Velocity.xcodeproj/**"
+      - "Tests/**"
+      - ".github/workflows/build-ipa.yml"
+
+concurrency:
+  group: build-velocity
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run host tests (shipped core modules)
+        run: |
+          swiftc -O -o /tmp/velocity-tests \
+            Velocity/Math.swift Velocity/Terrain.swift Velocity/Streaming.swift \
+            Velocity/Damage.swift Velocity/Controls.swift Velocity/Flying.swift \
+            Velocity/Scoring.swift Velocity/Hostiles.swift Velocity/Aircraft.swift \
+            Tests/main.swift
+          /tmp/velocity-tests
+
+  build:
+    needs: host-tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned app
+        run: |
+          xcodebuild \
+            -project Velocity.xcodeproj \
+            -target Velocity \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Package IPA
+        run: |
+          APP=$(find build -name "Velocity.app" -maxdepth 3 | head -1)
+          echo "App: $APP"
+          test -n "$APP"
+          ls -la "$APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry "Velocity v0.1.ipa" Payload
+          ls -lh "Velocity v0.1.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Velocity-IPA
+          path: "Velocity v0.1.ipa"
