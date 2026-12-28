@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  host-tests:
+  build:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -26,12 +26,6 @@ jobs:
             Velocity/Scoring.swift Velocity/Hostiles.swift Velocity/Aircraft.swift \
             Tests/main.swift
           /tmp/velocity-tests
-
-  build:
-    needs: host-tests
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
       - name: Build unsigned app
         run: |
           xcodebuild \
