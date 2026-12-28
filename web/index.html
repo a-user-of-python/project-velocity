@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Velocity</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0b1622;
+ font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;color:#fff;
+ user-select:none;-webkit-user-select:none;touch-action:none}
+#game{position:fixed;inset:0;width:100dvw;height:100dvh;display:block}
+.hidden{display:none!important}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+ justify-content:center;gap:14px;padding:calc(18px + env(safe-area-inset-top))
+ calc(28px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom))
+ calc(28px + env(safe-area-inset-left));
+ background:linear-gradient(180deg,rgba(6,18,32,.25),rgba(6,18,32,.55) 78%)}
+h1{font-size:min(17vw,92px);font-weight:800;letter-spacing:.14em;line-height:1;
+ text-shadow:0 4px 30px rgba(0,0,0,.55)}
+h1 span{color:#ffb347}
+.tag{font-size:17px;opacity:.92;text-shadow:0 2px 12px rgba(0,0,0,.7);text-align:center}
+.rating{font-size:15px;font-weight:600;background:rgba(8,24,42,.55);
+ padding:7px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25)}
+.menu{display:flex;flex-direction:column;gap:10px;width:min(430px,86vw);margin-top:8px}
+button{font:inherit;font-size:19px;font-weight:650;color:#fff;cursor:pointer;
+ background:rgba(10,30,52,.62);border:1.5px solid rgba(255,255,255,.35);
+ border-radius:14px;padding:15px 20px;text-align:center;backdrop-filter:blur(8px);
+ transition:transform .08s,background .12s,border-color .12s}
+button small{display:block;font-size:13px;font-weight:500;opacity:.75;margin-top:2px}
+button:active{transform:scale(.98)}
+button.focused{background:rgba(255,140,40,.88);border-color:#ffd9a8;color:#1c1206}
+button.focused small{opacity:.85}
+button.primary{background:rgba(255,140,40,.92);border-color:#ffd9a8;color:#1c1206;font-size:22px}
+.row{display:flex;gap:10px}.row button{flex:1}
+.seedrow{display:flex;gap:10px;align-items:center;justify-content:center;font-size:15px}
+.seedrow input{font:inherit;width:140px;padding:10px 12px;border-radius:10px;
+ border:1.5px solid rgba(255,255,255,.35);background:rgba(10,30,52,.62);color:#fff;text-align:center}
+h2{font-size:40px;font-weight:800;letter-spacing:.06em;text-shadow:0 3px 20px rgba(0,0,0,.6)}
+.panel{background:rgba(8,24,42,.68);border:1px solid rgba(255,255,255,.25);
+ border-radius:18px;padding:20px 24px;backdrop-filter:blur(10px);
+ width:min(520px,90vw);font-size:16.5px;line-height:1.55}
+.panel div{display:flex;justify-content:space-between;padding:7px 0;
+ border-bottom:1px solid rgba(255,255,255,.12)}
+.panel div:last-child{border-bottom:none}
+.panel b{font-variant-numeric:tabular-nums}
+.help p{margin:8px 0}.help b{color:#ffb347}
+#hud{position:fixed;inset:0;pointer-events:none;
+ padding:calc(14px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+ calc(14px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
+.hud-tl{position:absolute;top:calc(14px + env(safe-area-inset-top));left:calc(20px + env(safe-area-inset-left))}
+.hud-tr{position:absolute;top:calc(14px + env(safe-area-inset-top));right:calc(20px + env(safe-area-inset-right));text-align:right}
+.hud-bl{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:calc(20px + env(safe-area-inset-left))}
+.hud-br{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));right:calc(20px + env(safe-area-inset-right));text-align:right}
+.big{font-size:34px;font-weight:800;text-shadow:0 2px 14px rgba(0,0,0,.65);font-variant-numeric:tabular-nums}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.14em;opacity:.85;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+.sub{font-size:15px;font-weight:600;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+.bar{width:170px;height:9px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.4);
+ border-radius:99px;overflow:hidden;margin-top:5px}
+.bar>div{height:100%;background:#ffb347;border-radius:99px;transition:width .15s}
+#hud-warn{position:absolute;top:16%;left:50%;transform:translateX(-50%);
+ font-size:22px;font-weight:800;color:#ff6a55;letter-spacing:.1em;
+ text-shadow:0 2px 16px rgba(0,0,0,.8);animation:blink .5s infinite alternate}
+#hud-stall{position:absolute;top:23%;left:50%;transform:translateX(-50%);
+ font-size:19px;font-weight:800;color:#ffd24a;letter-spacing:.12em;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+@keyframes blink{from{opacity:.45}to{opacity:1}}
+#hud-damage{color:#ffb0a0;font-weight:700}
+#horizon-wrap{position:absolute;left:50%;top:50%;width:190px;height:64px;
+ transform:translate(-50%,-50%);overflow:hidden;opacity:.9}
+#horizon{position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(255,255,255,.0)}
+#horizon:before,#horizon:after{content:"";position:absolute;top:0;height:2.5px;width:62px;
+ background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.7);border-radius:2px}
+#horizon:before{left:0}#horizon:after{right:0}
+#reticle{position:absolute;left:50%;top:50%;width:14px;height:14px;
+ transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.9);border-radius:50%;
+ box-shadow:0 1px 8px rgba(0,0,0,.6)}
+.hud-btn{pointer-events:auto;font-size:15px;padding:10px 16px;border-radius:12px}
+#banner{position:fixed;top:20%;left:50%;transform:translateX(-50%);text-align:center;
+ pointer-events:none;text-shadow:0 3px 22px rgba(0,0,0,.75);z-index:5}
+.b-title{font-size:min(9vw,46px);font-weight:800;letter-spacing:.08em}
+.b-sub{font-size:17px;font-weight:600;opacity:.95}
+#toast{position:fixed;bottom:19%;left:50%;transform:translateX(-50%);
+ background:rgba(8,24,42,.78);border:1px solid rgba(255,255,255,.3);
+ padding:11px 20px;border-radius:999px;font-size:16px;font-weight:650;z-index:5;pointer-events:none}
+#touch{position:fixed;inset:0;pointer-events:none;z-index:4}
+#stick-zone{position:absolute;left:calc(26px + env(safe-area-inset-left));bottom:110px;
+ width:150px;height:150px;border-radius:50%;pointer-events:auto;
+ background:rgba(10,30,52,.35);border:1.5px solid rgba(255,255,255,.4)}
+#stick-nub{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px;
+ border-radius:50%;background:rgba(255,255,255,.55);border:2px solid rgba(255,255,255,.8)}
+#throttle-zone{position:absolute;right:calc(26px + env(safe-area-inset-right));bottom:110px;
+ width:76px;height:190px;border-radius:20px;pointer-events:auto;
+ background:rgba(10,30,52,.35);border:1.5px solid rgba(255,255,255,.4);
+ display:flex;align-items:center;justify-content:center;
+ font-size:12px;font-weight:800;letter-spacing:.14em;writing-mode:vertical-rl}
+.touch-btns{position:absolute;right:calc(116px + env(safe-area-inset-right));bottom:118px;
+ display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+#pad-chip{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;
+ transform:translateX(-50%);font-size:13px;font-weight:650;opacity:.9;
+ background:rgba(8,24,42,.45);padding:5px 14px;border-radius:999px;pointer-events:none;z-index:3}
+.ver{position:fixed;bottom:8px;right:14px;font-size:12px;opacity:.65;z-index:3}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="pad-chip">Touch controls</div>
+<div id="banner" class="hidden"><div class="b-title"></div><div class="b-sub"></div></div>
+<div id="toast" class="hidden"></div>
+
+<div id="hud" class="hidden">
+ <div class="hud-tl"><div class="lbl">SPEED</div><div class="big" id="hud-speed">0 km/h</div>
+  <div class="sub" id="hud-tier">SPEED TIER 1</div><div class="sub" id="hud-next"></div></div>
+ <div class="hud-tr"><div class="lbl">SCORE</div><div class="big" id="hud-score">0</div>
+  <div class="sub"><span id="hud-time">0:00</span> · <span id="hud-alt">0 m AGL</span></div>
+  <button class="hud-btn" id="btn-pause">⏸ Pause</button></div>
+ <div class="hud-bl"><div class="lbl">THROTTLE</div>
+  <div class="bar"><div id="hud-throttle" style="width:72%"></div></div>
+  <div class="sub" id="hud-flares">Flares ●●●●●●</div></div>
+ <div class="hud-br"><div class="lbl">HULL</div>
+  <div class="bar" style="margin-left:auto"><div id="hud-hull" style="width:100%"></div></div>
+  <div class="sub" id="hud-damage"></div></div>
+ <div id="hud-warn" class="hidden">⚠ INCOMING FIRE — EVADE / FLARES</div>
+ <div id="hud-stall" class="hidden">STALL</div>
+ <div id="horizon-wrap"><div id="horizon"></div></div><div id="reticle"></div>
+</div>
+
+<div id="touch" class="hidden">
+ <div id="stick-zone"><div id="stick-nub"></div></div>
+ <div class="touch-btns">
+  <button class="hud-btn" id="btn-flare">✦ Flares</button>
+  <button class="hud-btn" id="btn-camera">📷 Camera</button>
+ </div>
+ <div id="throttle-zone">THROTTLE ↕</div>
+</div>
+
+<div class="screen" id="scr-title">
+ <h1>VELO<span>CITY</span></h1>
+ <div class="tag">No weapons. Just speed, terrain, and survival.<br>
+ The valley narrows. Hostiles come. Outfly them.</div>
+ <div class="rating" id="title-rating">Unrated</div>
+ <div class="menu">
+  <button class="primary" id="btn-fly">▶ Fly<small>Ranked round · counts toward Skill Rating</small></button>
+  <div class="row">
+   <button id="btn-practice">Practice<small>Unrated, relaxed</small></button>
+   <button id="btn-daily">Daily<small>Today's seed</small></button>
+  </div>
+  <div class="row">
+   <button id="btn-theme">Terrain: Alpine</button>
+   <button id="btn-settings">Settings</button>
+   <button id="btn-help">How to fly</button>
+  </div>
+  <div class="seedrow"><label for="seed-input">Seed</label>
+   <input id="seed-input" inputmode="numeric" value="20261228"></div>
+ </div>
+</div>
+
+<div class="screen hidden" id="scr-pause">
+ <h2>PAUSED</h2>
+ <div class="menu">
+  <button class="primary" id="btn-resume">▶ Resume</button>
+  <button id="btn-restart">↻ Restart round</button>
+  <button id="btn-quit">✕ Quit to menu</button>
+ </div>
+</div>
+
+<div class="screen hidden" id="scr-end">
+ <h2 id="end-title">Round over</h2>
+ <div class="panel" id="end-rows"></div>
+ <div class="menu">
+  <button class="primary" id="btn-again">▶ Fly again</button>
+  <button id="btn-end-menu">Menu</button>
+ </div>
+</div>
+
+<div class="screen hidden" id="scr-help">
+ <h2>HOW TO FLY</h2>
+ <div class="panel help">
+  <p><b>Goal:</b> survive the narrowing valley. Speed tiers unlock over time and raise your actual top speed — faster scores more, crashes harder.</p>
+  <p><b>Controller:</b> left stick pitch/roll · right stick yaw · RT/LT throttle · LB flares · Y camera · Menu pause.</p>
+  <p><b>Touch:</b> left stick flies, right slider is throttle, buttons for flares/camera.</p>
+  <p><b>Hostiles</b> appear after 90 seconds. You have no weapons — evade, use terrain, deploy flares when tracers come.</p>
+  <p><b>Damage</b> is per-part: a hurt wing drops and drags, hurt stabilizers dull pitch, hurt engines cut thrust.</p>
+ </div>
+ <div class="menu"><button id="btn-help-back">← Back</button></div>
+</div>
+
+<div class="screen hidden" id="scr-settings">
+ <h2>SETTINGS</h2>
+ <div class="menu">
+  <button id="set-assist">Flight assist: ON</button>
+  <button id="set-invertY">Invert pitch: OFF</button>
+  <button id="set-simplified">Simplified damage: OFF</button>
+  <button id="btn-settings-back">← Back</button>
+ </div>
+</div>
+<div class="ver">Velocity v0.3</div>
+<script src="three.js"></script>
+<!--MODULES-->
+</body></html>

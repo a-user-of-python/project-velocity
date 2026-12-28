@@ -66,3 +66,12 @@ controller feel, and visual quality are device verdicts, not claims.
   triplanar two-scale sampling, height-blended rock, parallax detail
   at close range, GGX specular by roughness. See
   Velocity/Textures/LICENSE.txt.
+
+## v0.3 — web pivot (2026-12-28)
+Native SwiftUI rejected on device (crowded, models/lighting poor).
+Rebuilt as Three.js web game in `web/` (modular: graphics/flying/
+damage/hostiles/scoring/controls/audio/ui/main), bundled by
+`web/build.py` into `Velocity/game.html`, hosted by WKWebView shell
+(`WebShell.swift`, native pad + haptics bridges, edge-to-edge).
+NOT published as a website. Native Swift sources remain in repo,
+excluded from target. Logic tests: `node web/tests.js`.

@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		A20000000000000000000001 /* VelocityApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* VelocityApp.swift */; };
 		A20000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000002 /* ContentView.swift */; };
+		A20000000000000000000030 /* WebShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000030 /* WebShell.swift */; };
+		A20000000000000000000031 /* game.html in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000031 /* game.html */; };
 		A20000000000000000000003 /* Game.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000003 /* Game.swift */; };
 		A20000000000000000000004 /* Graphics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000004 /* Graphics.swift */; };
 		A20000000000000000000005 /* Shaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000005 /* Shaders.swift */; };
@@ -33,6 +35,8 @@
 /* Begin PBXFileReference section */
 		B20000000000000000000001 /* VelocityApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelocityApp.swift; sourceTree = "<group>"; };
 		B20000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		B20000000000000000000030 /* WebShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebShell.swift; sourceTree = "<group>"; };
+		B20000000000000000000031 /* game.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = game.html; sourceTree = "<group>"; };
 		B20000000000000000000003 /* Game.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
 		B20000000000000000000004 /* Graphics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Graphics.swift; sourceTree = "<group>"; };
 		B20000000000000000000005 /* Shaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shaders.swift; sourceTree = "<group>"; };
@@ -80,6 +84,8 @@
 			children = (
 				B20000000000000000000001 /* VelocityApp.swift */,
 				B20000000000000000000002 /* ContentView.swift */,
+				B20000000000000000000030 /* WebShell.swift */,
+				B20000000000000000000031 /* game.html */,
 				B20000000000000000000003 /* Game.swift */,
 				B20000000000000000000004 /* Graphics.swift */,
 				B20000000000000000000005 /* Shaders.swift */,
@@ -171,11 +177,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A20000000000000000000016 /* Assets.xcassets in Resources */,
-				A20000000000000000000024 /* LICENSE.txt in Resources */,
-				A20000000000000000000023 /* rock-normal.png in Resources */,
-				A20000000000000000000022 /* rock-albedo.png in Resources */,
-				A20000000000000000000021 /* grass-normal.png in Resources */,
-				A20000000000000000000020 /* grass-albedo.png in Resources */,
+				A20000000000000000000031 /* game.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -188,19 +190,7 @@
 			files = (
 				A20000000000000000000001 /* VelocityApp.swift in Sources */,
 				A20000000000000000000002 /* ContentView.swift in Sources */,
-				A20000000000000000000003 /* Game.swift in Sources */,
-				A20000000000000000000004 /* Graphics.swift in Sources */,
-				A20000000000000000000005 /* Shaders.swift in Sources */,
-				A20000000000000000000006 /* Flying.swift in Sources */,
-				A20000000000000000000007 /* Terrain.swift in Sources */,
-				A20000000000000000000008 /* Streaming.swift in Sources */,
-				A20000000000000000000009 /* Damage.swift in Sources */,
-				A20000000000000000000010 /* Hostiles.swift in Sources */,
-				A20000000000000000000011 /* Scoring.swift in Sources */,
-				A20000000000000000000012 /* Controls.swift in Sources */,
-				A20000000000000000000013 /* Audio.swift in Sources */,
-				A20000000000000000000014 /* Aircraft.swift in Sources */,
-				A20000000000000000000015 /* Math.swift in Sources */,
+				A20000000000000000000030 /* WebShell.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
