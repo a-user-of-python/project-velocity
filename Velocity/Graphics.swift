@@ -135,7 +135,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
             d.colorAttachments[0].pixelFormat = .bgra8Unorm
             d.depthAttachmentPixelFormat = .depth32Float
             if blend {
-                let a = d.colorAttachments[0]
+                let a = d.colorAttachments[0]!
                 a.isBlendingEnabled = true
                 a.rgbBlendOperation = .add
                 a.alphaBlendOperation = .add

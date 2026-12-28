@@ -416,6 +416,6 @@ public final class Game {
         let cal = Calendar(identifier: .gregorian)
         let c = cal.dateComponents([.year, .month, .day], from: date)
         let v = UInt64((c.year ?? 2026) * 10000 + (c.month ?? 1) * 100 + (c.day ?? 1))
-        return hash64(v ^ 0xDA117)
+        return hash64(v ^ UInt64(0xDA117))
     }
 }
