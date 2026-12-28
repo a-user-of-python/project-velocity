@@ -304,11 +304,13 @@ public enum Shaders {
         float3 n = normalize(in.normal);
         float part = in.matPart.y;
         float integrity = 1.0;
-        if (part >= 0.0 && part < 4.0) {
-            integrity = ju.damageA[int(part)];
-        } else if (part >= 4.0) {
-            integrity = ju.damageB[int(part) - 4];
-        }
+        if (part < 0.5) { integrity = ju.damageA.x; }
+        else if (part < 1.5) { integrity = ju.damageA.y; }
+        else if (part < 2.5) { integrity = ju.damageA.z; }
+        else if (part < 3.5) { integrity = ju.damageA.w; }
+        else if (part < 4.5) { integrity = ju.damageB.x; }
+        else if (part < 5.5) { integrity = ju.damageB.y; }
+        else if (part < 6.5) { integrity = ju.damageB.z; }
         float3 albedo = in.color;
         // Damage scarring: darken + roughen toward charcoal.
         float scar = 1.0 - integrity;
